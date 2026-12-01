@@ -1,9 +1,18 @@
 import { apiService } from "./api-service"
-import type { PeriodClosureListResponseData } from "~/types/period"
+import type { PeriodClosureListResponseData, PeriodStatusResponseData } from "~/types/period"
 
 const authHeaders = () => ({ authorization: `Bearer ${useAuth().state.token}` })
 
 export class PeriodService {
+    async getStatus(year: number, month: number): Promise<PeriodStatusResponseData> {
+        try {
+            const response = await apiService.client.get(`/period/closure/status`, { params: { year, month }, headers: authHeaders() })
+            return response.data
+        } catch (error: any) {
+            handleServiceError(error)
+        }
+    }
+
     async getClosures(): Promise<PeriodClosureListResponseData> {
         try {
             const response = await apiService.client.get(`/period/closure`, { headers: authHeaders() })

@@ -11,3 +11,14 @@ export interface PeriodClosureListResponseData {
         canClose: boolean;
     };
 }
+
+export interface PeriodStatus {
+    year: number;
+    month: number;
+    closed: boolean;
+    closedAt: string | null;
+}
+
+export interface PeriodStatusResponseData {
+    data: PeriodStatus;
+}

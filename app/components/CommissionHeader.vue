@@ -24,6 +24,9 @@
             <div class="flex flex-col items-end gap-3 w-full sm:w-auto">
                 <UTabs :items="viewTabItems" v-model="activeViewTab" size="md" class="w-full sm:w-auto" />
                 <div class="flex items-center gap-3 w-full sm:w-auto">
+                    <UTooltip v-if="mode === 'monthly' && closedStatus" :text="closedTooltip">
+                        <UBadge icon="i-lucide-lock" label="Periode ditutup" color="neutral" variant="subtle" size="lg" class="shrink-0" />
+                    </UTooltip>
                     <USelectMenu v-if="mode === 'monthly' && monthItems && monthItems.length" v-model="selectedMonthObject" :items="monthItems" option-attribute="label" class="w-full sm:w-44" />
                     <USelectMenu v-if="props.yearItems && props.yearItems.length" v-model="selectedYear" :items="props.yearItems" class="w-full sm:w-32" />
                 </div>
@@ -35,6 +38,8 @@
 <script setup lang="ts">
 import type { Employee } from '~/types/employee'
 import { AdditionalService } from '~/services/additional-service'
+import { PeriodService } from '~/services/period-service'
+import type { PeriodStatus } from '~/types/period'
 
 const props = withDefaults(defineProps<{
     employee: Employee | undefined
@@ -92,6 +97,33 @@ const selectedMonthObject = computed({
     set(val) {
         selectedMonth.value = val?.value
     }
+})
+
+// Label "Periode ditutup" kalau periode yang difilter sudah di-close admin (angka final, tidak berubah lagi)
+const closedStatus = ref<PeriodStatus | null>(null)
+const periodService = new PeriodService()
+let statusRequest = 0
+
+watch([selectedYear, selectedMonth], async ([year, month]) => {
+    const request = ++statusRequest
+    if (props.mode !== 'monthly' || !year || !month) {
+        closedStatus.value = null
+        return
+    }
+    try {
+        const response = await periodService.getStatus(year, month)
+        if (request === statusRequest) closedStatus.value = response?.data?.closed ? response.data : null
+    } catch {
+        if (request === statusRequest) closedStatus.value = null
+    }
+}, { immediate: true })
+
+const closedTooltip = computed(() => {
+    const closedAt = closedStatus.value?.closedAt
+    const date = closedAt
+        ? new Date(closedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+        : ''
+    return `Periode ini sudah ditutup${date ? ` pada ${date}` : ''}. Angka komisi sudah final.`
 })
 
 const fetchDefaultPeriod = async () => {
