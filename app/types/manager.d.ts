@@ -42,6 +42,8 @@ export interface ManagerCommissionData {
         recurring: TrendData;
         // Komisi referral staff (sudah termasuk di total)
         referral?: TrendData;
+        // Komisi training staff sebagai trainer (sudah termasuk di total)
+        training?: TrendData;
         total: TrendData;
         custLama: TrendData;
     };

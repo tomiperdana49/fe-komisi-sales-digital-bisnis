@@ -48,6 +48,26 @@ export interface SnapshotItem {
     referral: SnapshotReferral | null;
     // Invoice ini boleh diberi pemberi lead (status New, Paid Date >= awal periode November 2026)
     referralEligible: boolean;
+    // Komisi Training Berbayar (trainer + akomodasi), null kalau belum diisi
+    training: SnapshotTraining | null;
+    // Invoice ini boleh diberi trainer (status Setup, Paid Date >= awal periode Desember 2026)
+    trainingEligible: boolean;
+}
+
+export interface SnapshotTraining {
+    trainers: { employeeId: string; name: string }[];
+    accommodation: number;
+    note: string | null;
+    eligible: boolean;
+    commissionBase: number;
+    commissionPercentage: number;
+    commissionPerTrainer: number;
+}
+
+export interface TrainingPayload {
+    trainerIds: string[];
+    accommodation?: number;
+    note?: string | null;
 }
 
 export interface SnapshotReferral {

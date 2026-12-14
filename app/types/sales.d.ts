@@ -135,6 +135,8 @@ export interface SalesCommissionData {
         recurring: TrendData;
         // Komisi Referral Internal sebagai pemberi lead (sudah termasuk di total)
         referral?: TrendData;
+        // Komisi Training Berbayar sebagai trainer (sudah termasuk di total)
+        training?: TrendData;
         total: TrendData;
     };
     mrc: TrendData;
@@ -187,6 +189,39 @@ export interface ReferralDeal {
     commission: number;
     eligible: boolean;
     note: string | null;
+}
+
+export interface TrainingDeal {
+    ai: number;
+    invoiceNo: string | null;
+    invoiceDate: string | null;
+    paidDate: string | null;
+    customerId: string | null;
+    customerName: string | null;
+    productName: string | null;
+    productLine: 'internal' | 'resell';
+    status: string;
+    dpp: number;
+    sellerEmployeeId: string | null;
+    sellerName: string | null;
+    accommodation: number;
+    commissionBase: number;
+    trainerCount: number;
+    commissionPercentage: number;
+    commission: number;
+    eligible: boolean;
+    note: string | null;
+}
+
+export interface SalesTrainingResponseData {
+    success: boolean;
+    statusCode: number;
+    message: string;
+    data: {
+        value: number;
+        count: number;
+        deals: TrainingDeal[];
+    };
 }
 
 export interface SalesReferralResponseData {

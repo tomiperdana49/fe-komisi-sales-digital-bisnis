@@ -81,6 +81,22 @@
                                     </UBadge>
                                 </div>
                             </div>
+                            <div
+                                v-if="commissionData.commission.training && (commissionData.commission.training.value !== 0 || commissionData.commission.training.growth !== 0)"
+                                class="flex items-center justify-between"
+                            >
+                                <span class="text-sm text-gray-500 dark:text-gray-400">Training</span>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ formatCurrency(commissionData.commission.training.value) }}</span>
+                                    <UBadge
+                                        :color="trendColor(commissionData.commission.training.trend)"
+                                        variant="soft"
+                                        size="sm"
+                                    >
+                                        {{ formatPercentage(commissionData.commission.training.percentage) }}
+                                    </UBadge>
+                                </div>
+                            </div>
                             <QuarterRewardRow v-if="commissionData.reward" :reward="commissionData.reward" />
                             <div class="flex items-center justify-between">
                                 <span class="text-sm text-gray-500 dark:text-gray-400">Cust Lama</span>

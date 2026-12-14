@@ -1,8 +1,8 @@
 
 import { apiService } from "./api-service"
-import type { InvoiceSalesInternalResponseData, InvoiceSalesResellResponseData, SalesInvoiceQueryParams, SalesChurnResponseData, SalesReferralResponseData } from "~/types/sales"
+import type { InvoiceSalesInternalResponseData, InvoiceSalesResellResponseData, SalesInvoiceQueryParams, SalesChurnResponseData, SalesReferralResponseData, SalesTrainingResponseData } from "~/types/sales"
 import type { InvoiceImplementatorResponseData, ImplementatorInvoiceQueryParams, ImplementatorChurnResponseData } from "~/types/implementator"
-import type { SnapshotListQueryParams, SnapshotListResponseData, AccountManagerResponseData, SnapshotUpdatePayload, ReferralPayload } from "~/types/snapshot"
+import type { SnapshotListQueryParams, SnapshotListResponseData, AccountManagerResponseData, SnapshotUpdatePayload, ReferralPayload, TrainingPayload } from "~/types/snapshot"
 
 export class InvoiceService {
     async getSnapshotList(params: SnapshotListQueryParams): Promise<SnapshotListResponseData> {
@@ -157,6 +157,58 @@ export class InvoiceService {
     async getReferralInvoice(employeeId: string, params: SalesInvoiceQueryParams): Promise<SalesReferralResponseData> {
         try {
             const response = await apiService.client.get(`/invoice/${employeeId}/referral`, {
+                headers: {
+                    authorization: `Bearer ${useAuth().state.token}`
+                },
+                params
+            })
+            return response.data
+        } catch (error: any) {
+            handleServiceError(error)
+        }
+    }
+    async getTrainerCandidates(): Promise<AccountManagerResponseData> {
+        try {
+            const response = await apiService.client.get(`/invoice/trainer-candidates`, {
+                headers: {
+                    authorization: `Bearer ${useAuth().state.token}`
+                }
+            })
+            return response.data
+        } catch (error: any) {
+            handleServiceError(error)
+        }
+    }
+
+    async setTraining(ai: number, data: TrainingPayload): Promise<any> {
+        try {
+            const response = await apiService.client.put(`/invoice/snapshot/${ai}/training`, data, {
+                headers: {
+                    authorization: `Bearer ${useAuth().state.token}`
+                }
+            })
+            return response.data
+        } catch (error: any) {
+            handleServiceError(error)
+        }
+    }
+
+    async deleteTraining(ai: number): Promise<any> {
+        try {
+            const response = await apiService.client.delete(`/invoice/snapshot/${ai}/training`, {
+                headers: {
+                    authorization: `Bearer ${useAuth().state.token}`
+                }
+            })
+            return response.data
+        } catch (error: any) {
+            handleServiceError(error)
+        }
+    }
+
+    async getTrainingInvoice(employeeId: string, params: SalesInvoiceQueryParams): Promise<SalesTrainingResponseData> {
+        try {
+            const response = await apiService.client.get(`/invoice/${employeeId}/training`, {
                 headers: {
                     authorization: `Bearer ${useAuth().state.token}`
                 },

@@ -64,6 +64,20 @@
                                     </UBadge>
                                 </div>
                             </div>
+                            <div v-if="hasTraining" class="flex items-center justify-between">
+                                <span class="text-sm text-gray-500 dark:text-gray-400">Training</span>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ formatCurrency(commissionData.commission.training?.value || 0) }}</span>
+                                    <UBadge
+                                        v-if="commissionData.commission.training"
+                                        :color="trendColor(commissionData.commission.training.trend)"
+                                        variant="soft"
+                                        size="sm"
+                                    >
+                                        {{ formatPercentage(commissionData.commission.training.percentage) }}
+                                    </UBadge>
+                                </div>
+                            </div>
                             <QuarterRewardRow v-if="commissionData.reward" :reward="commissionData.reward" />
                         </div>
                     </MetricCard>
@@ -219,6 +233,17 @@
                             <UTable sticky :data="filteredReferralData" :columns="referralColumns" :loading="referralLoading" class="flex-1 max-h-[800px]" />
                         </div>
                     </template>
+                    <template #training>
+                        <div class="mt-4">
+                            <p class="text-sm text-gray-500 mb-4">
+                                Komisi Training Berbayar sebagai trainer: 50% × (DPP training − akomodasi), dibagi rata ke semua trainer,
+                                sekali di periode Paid Date (bukan new MRC). Total:
+                                <span class="font-semibold text-gray-900 dark:text-white">{{ formatCurrency(filteredTrainingCommission) }}</span>
+                                ({{ filteredTrainingData.length }} invoice). Filter status tidak berlaku di tab ini.
+                            </p>
+                            <UTable sticky :data="filteredTrainingData" :columns="trainingColumns" :loading="trainingLoading" class="flex-1 max-h-[800px]" />
+                        </div>
+                    </template>
                 </UTabs>
             </UCard>
         </div>
@@ -233,7 +258,7 @@ import { CommissionService } from '~/services/commission-service'
 import type { Employee } from '~/types/employee'
 import { h, resolveComponent, type VNodeChild } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
-import type { InvoiceSalesInternalData, InvoiceSalesResellData, SalesCommissionData, SalesChurnData, ReferralDeal } from '~/types/sales'
+import type { InvoiceSalesInternalData, InvoiceSalesResellData, SalesCommissionData, SalesChurnData, ReferralDeal, TrainingDeal } from '~/types/sales'
 
 const UBadge = resolveComponent('UBadge')
 const UAvatar = resolveComponent('UAvatar')
@@ -301,17 +326,40 @@ const filteredReferralData = computed(() => {
 })
 const filteredReferralCommission = computed(() => filteredReferralData.value.reduce((sum, row) => sum + (Number(row.commission) || 0), 0))
 
+// Training (trainer): baris di kartu & tab hanya muncul kalau periode ini atau bulan lalu ada komisinya
+const trainingData = ref<TrainingDeal[]>([])
+const trainingLoading = ref(false)
+const trainingLoaded = ref(false)
+const hasTraining = computed(() => {
+    const training = commissionData.value?.commission?.training
+    return !!training && (training.value !== 0 || training.growth !== 0)
+})
+
+const filteredTrainingData = computed(() => {
+    const q = invoiceSearch.value.trim().toLowerCase()
+    if (!q) return trainingData.value
+    return trainingData.value.filter(row =>
+        [row.invoiceNo, row.ai, row.customerId, row.customerName, row.productName, row.sellerName]
+            .some(value => value != null && String(value).toLowerCase().includes(q))
+    )
+})
+const filteredTrainingCommission = computed(() => filteredTrainingData.value.reduce((sum, row) => sum + (Number(row.commission) || 0), 0))
+
 const tabItems = computed(() => [
     { label: 'Internal', slot: 'internal', value: 'internal' },
     { label: 'Resell', slot: 'resell', value: 'resell' },
     { label: 'Churn', slot: 'churn', value: 'churn' },
-    ...(hasReferral.value ? [{ label: 'Referral', slot: 'referral', value: 'referral' }] : [])
+    ...(hasReferral.value ? [{ label: 'Referral', slot: 'referral', value: 'referral' }] : []),
+    ...(hasTraining.value ? [{ label: 'Training', slot: 'training', value: 'training' }] : [])
 ])
 const activeTab = ref('internal')
 
 // Tab referral hilang saat pindah ke periode tanpa referral -> kembali ke Internal
 watch(hasReferral, (value) => {
     if (!value && activeTab.value === 'referral') activeTab.value = 'internal'
+})
+watch(hasTraining, (value) => {
+    if (!value && activeTab.value === 'training') activeTab.value = 'internal'
 })
 
 const referralColumns: TableColumn<ReferralDeal>[] = [
@@ -375,6 +423,86 @@ const referralColumns: TableColumn<ReferralDeal>[] = [
                 h('span', { class: 'text-sm text-highlighted' }, `${row.original.commissionPercentage}%`),
                 h('span', { class: 'text-sm' }, formatCurrency(row.original.commission))
             ])
+        },
+        footer: ({ table }) => {
+            const rows = table.getFilteredRowModel().rows
+            const total = rows.reduce((acc, row) => acc + (Number(row.original.commission) || 0), 0)
+            return h(ClientOnly, null, {
+                default: () => h('div', { class: 'text-right font-bold' }, formatCurrency(total)),
+                fallback: () => h('div', { class: 'text-right font-bold' }, formatCurrency(0))
+            })
+        }
+    }
+]
+
+const trainingColumns: TableColumn<TrainingDeal>[] = [
+    {
+        accessorKey: 'invoiceNo',
+        header: 'Invoice Number',
+        cell: ({ row }) => h('div', { class: 'flex flex-col' }, [
+            h('span', { class: 'font-bold text-highlighted' }, row.original.invoiceNo ?? '-'),
+            h('span', { class: 'text-sm' }, row.original.ai)
+        ])
+    },
+    {
+        accessorKey: 'paidDate',
+        header: 'Paid Date',
+        cell: ({ row }) => row.original.paidDate
+            ? new Date(row.original.paidDate).toLocaleString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
+            : '-'
+    },
+    {
+        header: 'Customer',
+        meta: { class: { th: 'min-w-[200px]', td: 'min-w-[200px]' } },
+        cell: ({ row }) => h('div', { class: 'flex flex-col' }, [
+            h('span', { class: 'font-semibold' }, row.original.customerId ?? '-'),
+            h('span', { class: 'text-sm whitespace-normal break-words' }, row.original.customerName ?? '')
+        ])
+    },
+    {
+        header: 'Sales (AM)',
+        cell: ({ row }) => h('div', { class: 'flex flex-col' }, [
+            h('span', { class: 'font-medium text-highlighted' }, row.original.sellerName ?? '-'),
+            h('span', { class: 'text-sm' }, row.original.sellerEmployeeId ?? '')
+        ])
+    },
+    {
+        header: 'Catatan',
+        meta: { class: { th: 'min-w-[180px]', td: 'min-w-[180px]' } },
+        cell: ({ row }) => h('span', { class: 'text-sm whitespace-normal break-words' }, row.original.note ?? '-')
+    },
+    {
+        header: 'DPP',
+        meta: { class: { th: 'text-right', td: 'text-right' } },
+        cell: ({ row }) => formatCurrency(Number(row.original.dpp) || 0)
+    },
+    {
+        header: 'Akomodasi',
+        meta: { class: { th: 'text-right', td: 'text-right' } },
+        cell: ({ row }) => formatCurrency(Number(row.original.accommodation) || 0)
+    },
+    {
+        header: 'Trainer',
+        meta: { class: { th: 'text-right', td: 'text-right' } },
+        cell: ({ row }) => `${row.original.trainerCount} orang`
+    },
+    {
+        header: 'Commission',
+        meta: { class: { th: 'text-right', td: 'text-right font-medium' } },
+        cell: ({ row }) => {
+            if (!row.original.eligible) {
+                return h('span', { class: 'text-xs text-warning' }, 'Tidak dihitung (status invoice bukan Setup)')
+            }
+            return withCalculation(
+                h('div', { class: 'flex flex-col' }, [
+                    h('span', { class: 'text-sm text-highlighted' }, `${row.original.commissionPercentage}%`),
+                    h('span', { class: 'text-sm' }, formatCurrency(row.original.commission))
+                ]),
+                [
+                    `Dasar komisi = DPP − akomodasi = ${formatCurrency(row.original.dpp)} − ${formatCurrency(row.original.accommodation)} = ${formatCurrency(row.original.commissionBase)}`,
+                    `Komisi = ${row.original.commissionPercentage}% × ${formatCurrency(row.original.commissionBase)} / ${row.original.trainerCount} trainer = ${formatCurrency(row.original.commission)}`
+                ]
+            )
         },
         footer: ({ table }) => {
             const rows = table.getFilteredRowModel().rows
@@ -896,10 +1024,24 @@ const fetchReferralData = async () => {
     }
 }
 
+const fetchTrainingData = async () => {
+    if (!year.value || !month.value) return
+    trainingLoading.value = true
+    try {
+        const invoiceService = new InvoiceService()
+        const response = await invoiceService.getTrainingInvoice(route.params.id as string, { month: month.value, year: year.value })
+        trainingData.value = response.data.deals
+        trainingLoaded.value = true
+    } finally {
+        trainingLoading.value = false
+    }
+}
+
 watch([year, month], () => {
     fetchInvoiceData()
     churnLoaded.value = false
     referralLoaded.value = false
+    trainingLoaded.value = false
     if (activeTab.value === 'resell') {
         fetchResellData()
     }
@@ -908,6 +1050,9 @@ watch([year, month], () => {
     }
     if (activeTab.value === 'referral') {
         fetchReferralData()
+    }
+    if (activeTab.value === 'training') {
+        fetchTrainingData()
     }
 })
 
@@ -920,6 +1065,9 @@ watch(activeTab, (tab) => {
     }
     if (tab === 'referral' && !referralLoaded.value) {
         fetchReferralData()
+    }
+    if (tab === 'training' && !trainingLoaded.value) {
+        fetchTrainingData()
     }
 })
 

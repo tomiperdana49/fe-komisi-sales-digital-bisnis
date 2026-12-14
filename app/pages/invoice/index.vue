@@ -202,6 +202,70 @@
                 </div>
             </template>
         </UModal>
+
+        <UModal
+            v-model:open="trainingModalOpen"
+            title="Trainer (Komisi Training)"
+            :description="`AI: ${trainingItem?.ai ?? ''} — ${trainingItem?.customerCompany ?? ''}`"
+            :ui="{ overlay: 'bg-white/45 dark:bg-black/45 backdrop-blur-xs' }"
+        >
+            <template #body>
+                <div class="space-y-4">
+                    <p class="text-sm text-gray-500">
+                        SE Komisi Training Berbayar: trainer internal dapat
+                        <span class="font-semibold text-highlighted">50% × (DPP − akomodasi)</span>, dibagi rata ke semua trainer,
+                        sekali di periode Paid Date. Termasuk Account Manager kalau ia sendiri yang membawakan. Bukan new MRC.
+                        Tidak mengubah data snapshot (tidak jadi Adjusted).
+                    </p>
+                    <UFormField label="Trainer" required description="Bisa lebih dari satu orang.">
+                        <USelectMenu
+                            v-model="trainingForm.trainerIds"
+                            :items="trainerOptions"
+                            value-key="value"
+                            multiple
+                            placeholder="Pilih trainer"
+                            class="w-full"
+                        />
+                    </UFormField>
+                    <UFormField label="Akomodasi / Transport (Rp)" description="Biaya akomodasi, transportasi, dan sejenis di invoice ini; tidak masuk dasar komisi.">
+                        <UInput v-model.number="trainingForm.accommodation" type="number" min="0" class="w-full" />
+                    </UFormField>
+                    <UFormField label="Catatan" description="Opsional, misal judul training atau dasar klaim.">
+                        <UInput v-model="trainingForm.note" maxlength="255" class="w-full" />
+                    </UFormField>
+                    <p class="text-sm">
+                        Dasar komisi {{ formatCurrency(trainingPreview.base) }} → total {{ formatCurrency(trainingPreview.total) }},
+                        <span class="font-semibold text-highlighted">{{ formatCurrency(trainingPreview.perTrainer) }}</span> per trainer.
+                    </p>
+                </div>
+            </template>
+
+            <template #footer>
+                <div class="flex justify-between gap-2 w-full">
+                    <UButton
+                        v-if="trainingItem?.training"
+                        label="Hapus Training"
+                        color="error"
+                        variant="subtle"
+                        :loading="trainingDeleting"
+                        :disabled="trainingSaving"
+                        @click="removeTraining"
+                    />
+                    <span v-else />
+                    <div class="flex gap-2">
+                        <UButton label="Cancel" color="neutral" variant="subtle" :disabled="trainingSaving || trainingDeleting" @click="trainingModalOpen = false" />
+                        <UButton
+                            label="Save"
+                            color="primary"
+                            variant="solid"
+                            :loading="trainingSaving"
+                            :disabled="trainingForm.trainerIds.length === 0 || trainingDeleting"
+                            @click="submitTraining"
+                        />
+                    </div>
+                </div>
+            </template>
+        </UModal>
     </div>
 </template>
 
@@ -426,6 +490,21 @@ const columns: TableColumn<SnapshotItem>[] = [
         }
     },
     {
+        id: 'training',
+        header: 'Training',
+        meta: { class: { th: 'text-right', td: 'text-right' } },
+        cell: ({ row }) => {
+            const training = row.original.training
+            if (!training) return h('span', { class: 'text-gray-400' }, '-')
+            return h('div', { class: 'flex flex-col items-end' }, [
+                h('span', { class: 'text-sm font-medium text-highlighted' }, training.trainers.map(t => t.name || t.employeeId).join(', ')),
+                training.eligible
+                    ? h('span', { class: 'text-sm' }, `${training.commissionPercentage}% · ${formatCurrency(training.commissionPerTrainer)}/trainer`)
+                    : h('span', { class: 'text-xs text-warning' }, 'Tidak dihitung (bukan invoice Setup)')
+            ])
+        }
+    },
+    {
         id: 'isAdjust',
         header: 'Adjust',
         meta: { class: { th: 'text-center', td: 'text-center' } },
@@ -458,6 +537,17 @@ const columns: TableColumn<SnapshotItem>[] = [
                     size: 'sm',
                     title: 'Pemberi Lead (Referral)',
                     onClick: () => openReferral(row.original)
+                }))
+            }
+            // Training hanya untuk invoice Setup mulai periode Desember 2026 (atau yang sudah punya trainer, untuk dihapus)
+            if (row.original.trainingEligible || row.original.training) {
+                buttons.push(h(UButton, {
+                    icon: 'i-lucide-graduation-cap',
+                    color: row.original.training ? 'primary' : 'neutral',
+                    variant: 'ghost',
+                    size: 'sm',
+                    title: 'Trainer (Komisi Training)',
+                    onClick: () => openTraining(row.original)
                 }))
             }
             return h('div', { class: 'flex justify-center gap-1' }, buttons)
@@ -633,6 +723,69 @@ const removeReferral = async () => {
         await fetchSnapshots()
     } finally {
         referralDeleting.value = false
+    }
+}
+
+// Komisi Training Berbayar: trainer & akomodasi disimpan terpisah dari snapshot (tidak membuat baris jadi Adjusted)
+const trainingModalOpen = ref(false)
+const trainingItem = ref<SnapshotItem | null>(null)
+const trainingForm = ref<{ trainerIds: string[]; accommodation: number | string; note: string }>({ trainerIds: [], accommodation: 0, note: '' })
+const trainingSaving = ref(false)
+const trainingDeleting = ref(false)
+const trainerCandidates = ref<{ employeeId: string; name: string }[]>([])
+
+const trainerOptions = computed(() => trainerCandidates.value
+    .map(c => ({ label: `${c.name} (${c.employeeId})`, value: c.employeeId })))
+
+const trainingPreview = computed(() => {
+    const dpp = Number(trainingItem.value?.subscription) || 0
+    const base = Math.max(dpp - (Number(trainingForm.value.accommodation) || 0), 0)
+    const total = base * 0.5
+    const count = trainingForm.value.trainerIds.length
+    return { base, total, perTrainer: count > 0 ? total / count : 0 }
+})
+
+const openTraining = async (item: SnapshotItem) => {
+    trainingItem.value = item
+    trainingForm.value = {
+        trainerIds: item.training?.trainers.map(t => t.employeeId) ?? [],
+        accommodation: item.training?.accommodation ?? 0,
+        note: item.training?.note ?? ''
+    }
+    trainingModalOpen.value = true
+    if (trainerCandidates.value.length === 0) {
+        const response = await invoiceService.getTrainerCandidates()
+        trainerCandidates.value = response.data
+    }
+}
+
+const submitTraining = async () => {
+    if (!trainingItem.value || trainingForm.value.trainerIds.length === 0) return
+    trainingSaving.value = true
+    try {
+        await invoiceService.setTraining(trainingItem.value.ai, {
+            trainerIds: trainingForm.value.trainerIds,
+            accommodation: Number(trainingForm.value.accommodation) || 0,
+            note: trainingForm.value.note || null
+        })
+        toast.add({ title: 'Training saved successfully', color: 'success' })
+        trainingModalOpen.value = false
+        await fetchSnapshots()
+    } finally {
+        trainingSaving.value = false
+    }
+}
+
+const removeTraining = async () => {
+    if (!trainingItem.value) return
+    trainingDeleting.value = true
+    try {
+        await invoiceService.deleteTraining(trainingItem.value.ai)
+        toast.add({ title: 'Training deleted successfully', color: 'success' })
+        trainingModalOpen.value = false
+        await fetchSnapshots()
+    } finally {
+        trainingDeleting.value = false
     }
 }
 </script>
