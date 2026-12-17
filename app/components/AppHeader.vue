@@ -77,6 +77,7 @@
             ? [
                 { label: 'Invoice Snapshots', icon: 'i-lucide-receipt', to: '/invoice' },
                 { label: 'Target New MRC', icon: 'i-lucide-target', to: '/target' },
+                { label: 'Sync Data', icon: 'i-lucide-refresh-cw', to: '/sync' },
                 { label: 'Close Periode', icon: 'i-lucide-lock', to: '/period' }
             ]
             : []),
